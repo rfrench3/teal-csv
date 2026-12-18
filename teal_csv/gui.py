@@ -1,4 +1,6 @@
+import os
 import tkinter as tk
+from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from teal_csv import csv_merger, excel_reader
@@ -78,7 +80,7 @@ class CsvMergerApp(tk.Tk):
             parent,
             self.output_path,
             self.overwrite,
-            lambda: self._choose_output(self.output_path),
+            lambda: self._choose_output(self.output_path, self.files),
         )
 
         ttk.Button(parent, text="Merge CSVs", command=self.run_merge).pack(pady=(5, 12))
@@ -164,7 +166,10 @@ class CsvMergerApp(tk.Tk):
             parent,
             self.excel_output_path,
             self.excel_overwrite,
-            lambda: self._choose_output(self.excel_output_path),
+            lambda: self._choose_output(
+                self.excel_output_path,
+                [entry["path"] for entry in self.excel_entries],
+            ),
         )
 
         ttk.Button(
@@ -200,13 +205,22 @@ class CsvMergerApp(tk.Tk):
             variable=overwrite_var,
         ).pack(anchor="w", padx=8, pady=(0, 8))
 
-    def _choose_output(self, target_var: tk.StringVar):
-        path = filedialog.asksaveasfilename(
-            title="Save Merged CSV As",
-            defaultextension=".csv",
-            initialfile="merged.csv",
-            filetypes=[("CSV files", "*.csv"), ("All files", "*.*")],
-        )
+    def _choose_output(self, target_var: tk.StringVar, input_paths: list[str]):
+        current = Path(target_var.get().strip() or "merged.csv")
+        initial_dir = last_input_dir(input_paths)
+        if current.parent != Path(".") and Path(current.parent).is_absolute():
+            initial_dir = str(current.parent)
+
+        dialog_kwargs = {
+            "title": "Save Merged CSV As",
+            "defaultextension": ".csv",
+            "initialfile": current.name or "merged.csv",
+            "filetypes": [("CSV files", "*.csv"), ("All files", "*.*")],
+        }
+        if initial_dir:
+            dialog_kwargs["initialdir"] = initial_dir
+
+        path = filedialog.asksaveasfilename(**dialog_kwargs)
         if path:
             target_var.set(path)
 
@@ -239,10 +253,12 @@ class CsvMergerApp(tk.Tk):
             )
             return
 
-        output = self.output_path.get().strip()
-        if not output:
+        raw_output = self.output_path.get().strip()
+        if not raw_output:
             messagebox.showwarning("No Output", "Please specify an output file path.")
             return
+
+        output = resolve_output_path(raw_output, self.files)
 
         try:
             csv_merger.merge_csv(self.files, output, force=self.overwrite.get())
@@ -365,8 +381,8 @@ class CsvMergerApp(tk.Tk):
             messagebox.showwarning("No Files", "Please add at least one Excel file.")
             return
 
-        output = self.excel_output_path.get().strip()
-        if not output:
+        raw_output = self.excel_output_path.get().strip()
+        if not raw_output:
             messagebox.showwarning("No Output", "Please specify an output file path.")
             return
 
@@ -377,6 +393,9 @@ class CsvMergerApp(tk.Tk):
                 "No Region", "Please specify both start and end cells."
             )
             return
+
+        excel_paths = [entry["path"] for entry in self.excel_entries]
+        output = resolve_output_path(raw_output, excel_paths)
 
         try:
             streams = [
@@ -418,3 +437,23 @@ class CsvMergerApp(tk.Tk):
             "In the Excel Merger tab, select a file to choose its sheet, set the top-left and "
             "bottom-right cells (default C10 to CT83), and click Extract & Merge.",
         )
+
+
+def last_input_dir(input_paths: list[str]) -> str | None:
+    if not input_paths:
+        return None
+    return str(Path(input_paths[-1]).parent)
+
+
+def resolve_output_path(output: str, input_paths: list[str]) -> str:
+    if not output or not input_paths:
+        return output
+
+    out_path = Path(output)
+    drive, _ = os.path.splitdrive(output)
+    is_anchored = out_path.is_absolute() or bool(drive)
+    if is_anchored:
+        return output
+
+    last_dir = Path(input_paths[-1]).parent
+    return str(last_dir / out_path)
