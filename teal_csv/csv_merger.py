@@ -1,0 +1,61 @@
+import csv
+import os
+from collections import defaultdict
+from collections.abc import Iterable
+from contextlib import ExitStack
+from typing import TextIO
+
+
+def merge_csv_streams(
+    streams: Iterable[TextIO],
+    output: str = "merged.csv",
+    force: bool = False,
+):
+    if not force and os.path.exists(output):
+        raise FileExistsError(f"Output file already exists: {output}")
+
+    data = defaultdict(list)
+
+    for stream in streams:
+        reader = csv.reader(stream)
+        try:
+            headers = next(reader)
+        except StopIteration as e:
+            raise ValueError("CSV input is empty.") from e
+
+        rows = []
+        for row in reader:
+            if any(cell.strip() != "" for cell in row):
+                rows.append(row)
+
+        if not rows:
+            raise ValueError("CSV input contains no data rows.")
+
+        for header, col in zip(headers, zip(*rows, strict=True), strict=True):
+            if header.strip().lower() == "delete":
+                continue
+            data[header].append(list(col))
+
+    out_headers = []
+    out_columns = []
+    for header, runs in data.items():
+        for run_col in runs:
+            out_headers.append(header)
+            out_columns.append(run_col)
+
+    mode = "w" if force else "x"
+    with open(output, mode, newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(out_headers)
+        writer.writerows(zip(*out_columns, strict=True))
+
+
+def merge_csv(files: list[str], output: str = "merged.csv", force: bool = False):
+    if not force and os.path.exists(output):
+        raise FileExistsError(f"Output file already exists: {output}")
+
+    with ExitStack() as stack:
+        streams = [
+            stack.enter_context(open(filename, newline="")) for filename in files
+        ]
+        merge_csv_streams(streams, output=output, force=force)
