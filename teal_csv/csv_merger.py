@@ -3,6 +3,7 @@ import os
 from collections import defaultdict
 from collections.abc import Iterable
 from contextlib import ExitStack
+from pathlib import Path
 from typing import TextIO
 
 
@@ -42,6 +43,10 @@ def merge_csv_streams(
         for run_col in runs:
             out_headers.append(header)
             out_columns.append(run_col)
+
+    output_path = Path(output)
+    if output_path.parent != Path(""):
+        output_path.parent.mkdir(parents=True, exist_ok=True)
 
     mode = "w" if force else "x"
     with open(output, mode, newline="") as f:
