@@ -2,6 +2,7 @@ import csv
 import io
 
 import openpyxl
+from openpyxl.utils import get_column_letter
 from openpyxl.utils.cell import coordinate_to_tuple
 
 
@@ -45,13 +46,33 @@ def excel_region_to_csv_stream(
         buffer = io.StringIO(newline="")
         writer = csv.writer(buffer)
 
-        for row in ws.iter_rows(
+        rows = ws.iter_rows(
             min_row=min_row,
             max_row=max_row,
             min_col=min_col,
             max_col=max_col,
             values_only=True,
-        ):
+        )
+
+        header_row = next(rows, None)
+        missing_headers: list[str] = []
+        header_cells: list[str] = []
+
+        for offset in range(expected_width):
+            val = header_row[offset] if header_row is not None and offset < len(header_row) else None
+            if val is None or (isinstance(val, str) and not val.strip()):
+                col_letter = get_column_letter(min_col + offset)
+                missing_headers.append(f"{col_letter}{min_row}")
+            header_cells.append("" if val is None else str(val))
+
+        if missing_headers:
+            raise ValueError(
+                f"Missing column header(s) in sheet '{sheet_name}' at: {', '.join(missing_headers)}."
+            )
+
+        writer.writerow(header_cells)
+
+        for row in rows:
             cells = ["" if val is None else str(val) for val in row]
             if len(cells) < expected_width:
                 cells.extend([""] * (expected_width - len(cells)))
