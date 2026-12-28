@@ -581,7 +581,7 @@ class CsvMergerApp(tk.Tk):
     def show_about(self):
         messagebox.showinfo(
             f"Teal CSV {self.version_str}",
-            "This app uses the MIT License.\n\nFind the source code and latest version here: https://github.com/rfrench3/teal-csv",
+            "This app uses the MIT License.\n\nFind the source code and latest version here: https://github.com/rfrench3/teal-csv\n\nCreated by Robert French.",
         )
 
 def last_input_dir(input_paths: list[str]) -> str | None:
