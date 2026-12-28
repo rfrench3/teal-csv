@@ -112,7 +112,7 @@ class CsvMergerApp(tk.Tk):
     def __init__(self, version_str: str):
         super().__init__()
 
-        self.title(f"CSV Merger {version_str}")
+        self.title(f"Teal CSV {version_str}")
         self.geometry("1000x800")
         self.minsize(800, 800)
 
