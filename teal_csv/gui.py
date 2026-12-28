@@ -6,6 +6,108 @@ from tkinter import filedialog, messagebox, ttk
 from teal_csv import csv_merger, excel_reader
 
 
+class ToolTip:
+    def __init__(
+        self,
+        widget: tk.Widget,
+        text: str,
+        delay_ms: int = 400,
+        hide_delay_ms: int = 120,
+    ):
+        self.widget = widget
+        self.text = text
+        self.delay_ms = delay_ms
+        self.hide_delay_ms = hide_delay_ms
+        self._show_after_id: str | None = None
+        self._hide_after_id: str | None = None
+        self._tip_window: tk.Toplevel | None = None
+        self._hovering_widget = False
+        self._hovering_tip = False
+
+        widget.bind("<Enter>", self._on_widget_enter, add="+")
+        widget.bind("<Leave>", self._on_widget_leave, add="+")
+        widget.bind("<ButtonPress>", self._force_hide, add="+")
+
+    def _on_widget_enter(self, _event=None):
+        self._hovering_widget = True
+        self._cancel_hide()
+        self._cancel_show()
+        self._show_after_id = self.widget.after(self.delay_ms, self._show)
+
+    def _on_widget_leave(self, _event=None):
+        self._hovering_widget = False
+        self._schedule_hide()
+
+    def _on_tip_enter(self, _event=None):
+        self._hovering_tip = True
+        self._cancel_hide()
+
+    def _on_tip_leave(self, _event=None):
+        self._hovering_tip = False
+        self._schedule_hide()
+
+    def _schedule_hide(self):
+        self._cancel_hide()
+        self._hide_after_id = self.widget.after(
+            self.hide_delay_ms, self._hide_if_unhovered
+        )
+
+    def _hide_if_unhovered(self):
+        self._hide_after_id = None
+        if not self._hovering_widget and not self._hovering_tip:
+            self._force_hide()
+
+    def _force_hide(self, _event=None):
+        self._cancel_show()
+        self._cancel_hide()
+        self._hovering_widget = False
+        self._hovering_tip = False
+        if self._tip_window is not None:
+            self._tip_window.destroy()
+            self._tip_window = None
+
+    def _cancel_show(self):
+        if self._show_after_id is not None:
+            self.widget.after_cancel(self._show_after_id)
+            self._show_after_id = None
+
+    def _cancel_hide(self):
+        if self._hide_after_id is not None:
+            self.widget.after_cancel(self._hide_after_id)
+            self._hide_after_id = None
+
+    def _show(self):
+        self._show_after_id = None
+        if (
+            self._tip_window is not None
+            or not self._hovering_widget
+            or not self.widget.winfo_exists()
+        ):
+            return
+
+        x = self.widget.winfo_rootx() + 16
+        y = self.widget.winfo_rooty() + self.widget.winfo_height() + 4
+
+        win = tk.Toplevel(self.widget)
+        win.wm_overrideredirect(True)
+        win.wm_geometry(f"+{x}+{y}")
+        win.bind("<Enter>", self._on_tip_enter, add="+")
+        win.bind("<Leave>", self._on_tip_leave, add="+")
+
+        label = tk.Label(
+            win,
+            text=self.text,
+            justify="left",
+            relief="solid",
+            borderwidth=1,
+            padx=6,
+            pady=4,
+            wraplength=340,
+        )
+        label.pack()
+        self._tip_window = win
+
+
 class CsvMergerApp(tk.Tk):
     def __init__(self, version_str: str):
         super().__init__()
@@ -215,17 +317,27 @@ class CsvMergerApp(tk.Tk):
         options_row = ttk.Frame(output_frame)
         options_row.pack(anchor="w", padx=8, pady=(0, 8))
 
-        ttk.Checkbutton(
+        overwrite_cb = ttk.Checkbutton(
             options_row,
             text="Overwrite existing file",
             variable=overwrite_var,
-        ).pack(side="left", padx=(0, 16))
-        
-        ttk.Checkbutton(
+        )
+        overwrite_cb.pack(side="left", padx=(0, 16))
+        ToolTip(
+            overwrite_cb,
+            "Replace the output CSV if it already exists instead of failing.",
+        )
+
+        pad_cb = ttk.Checkbutton(
             options_row,
             text="Pad header sets",
             variable=pad_headers_var,
-        ).pack(side="left")
+        )
+        pad_cb.pack(side="left")
+        ToolTip(
+            pad_cb,
+            "If needed, repeat header names with blank data to ensure every set of headers has the same number of columns.",
+        )
 
     def _choose_output(self, target_var: tk.StringVar, input_paths: list[str]):
         current = Path(target_var.get().strip() or "merged.csv")
