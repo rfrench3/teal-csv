@@ -11,6 +11,7 @@ def merge_csv_streams(
     streams: Iterable[TextIO],
     output: str = "merged.csv",
     force: bool = False,
+    pad_headers: bool = False,
 ):
     if not force and os.path.exists(output):
         raise FileExistsError(f"Output file already exists: {output}")
@@ -37,12 +38,24 @@ def merge_csv_streams(
                 continue
             data[header].append(list(col))
 
+    max_width = max((len(runs) for runs in data.values()), default=0)
+    row_count = next(
+        (len(runs[0]) for runs in data.values() if runs and runs[0]),
+        0,
+    )
+
     out_headers = []
     out_columns = []
     for header, runs in data.items():
         for run_col in runs:
             out_headers.append(header)
             out_columns.append(run_col)
+
+        if pad_headers and len(runs) < max_width:
+            missing = max_width - len(runs)
+            for _ in range(missing):
+                out_headers.append(header)
+                out_columns.append([""] * row_count)
 
     output_path = Path(output)
     if output_path.parent != Path(""):
@@ -55,7 +68,12 @@ def merge_csv_streams(
         writer.writerows(zip(*out_columns, strict=True))
 
 
-def merge_csv(files: list[str], output: str = "merged.csv", force: bool = False):
+def merge_csv(
+    files: list[str],
+    output: str = "merged.csv",
+    force: bool = False,
+    pad_headers: bool = False,
+):
     if not force and os.path.exists(output):
         raise FileExistsError(f"Output file already exists: {output}")
 
@@ -63,4 +81,9 @@ def merge_csv(files: list[str], output: str = "merged.csv", force: bool = False)
         streams = [
             stack.enter_context(open(filename, newline="")) for filename in files
         ]
-        merge_csv_streams(streams, output=output, force=force)
+        merge_csv_streams(
+            streams,
+            output=output,
+            force=force,
+            pad_headers=pad_headers,
+        )

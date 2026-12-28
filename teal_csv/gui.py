@@ -14,10 +14,13 @@ class CsvMergerApp(tk.Tk):
         self.geometry("1000x800")
         self.minsize(800, 800)
 
+        self.version_str = version_str
+
         # CSV tab state
         self.files: list[str] = []
         self.output_path = tk.StringVar(value="merged.csv")
         self.overwrite = tk.BooleanVar(value=False)
+        self.pad_headers = tk.BooleanVar(value=False)
 
         # Excel tab state
         self.excel_entries: list[
@@ -28,6 +31,7 @@ class CsvMergerApp(tk.Tk):
         self.end_cell = tk.StringVar(value="CT83")
         self.excel_output_path = tk.StringVar(value="merged.csv")
         self.excel_overwrite = tk.BooleanVar(value=False)
+        self.excel_pad_headers = tk.BooleanVar(value=False)
 
         self._build_ui()
 
@@ -74,13 +78,17 @@ class CsvMergerApp(tk.Tk):
         ttk.Button(btn_frame, text="Clear All", command=self.clear_files).pack(
             fill="x", pady=(0, 5)
         )
-        ttk.Button(btn_frame, text="Usage", command=self.show_usage).pack(fill="x")
+        ttk.Button(btn_frame, text="Usage", command=self.show_usage).pack(
+            fill="x", pady=(0, 5)
+        )
+        ttk.Button(btn_frame, text="About", command=self.show_about).pack(fill="x")
 
         self._build_output_section(
             parent,
             self.output_path,
             self.overwrite,
             lambda: self._choose_output(self.output_path, self.files),
+            self.pad_headers,
         )
 
         ttk.Button(parent, text="Merge CSVs", command=self.run_merge).pack(pady=(5, 12))
@@ -126,7 +134,10 @@ class CsvMergerApp(tk.Tk):
         ttk.Button(btn_frame, text="Clear All", command=self.clear_excel_files).pack(
             fill="x", pady=(0, 5)
         )
-        ttk.Button(btn_frame, text="Usage", command=self.show_usage).pack(fill="x")
+        ttk.Button(btn_frame, text="Usage", command=self.show_usage).pack(
+            fill="x", pady=(0, 5)
+        )
+        ttk.Button(btn_frame, text="About", command=self.show_about).pack(fill="x")
 
         # --- Sheet & Region Section ---
         options_frame = ttk.LabelFrame(parent, text="Sheet & Cell Region")
@@ -170,6 +181,7 @@ class CsvMergerApp(tk.Tk):
                 self.excel_output_path,
                 [entry["path"] for entry in self.excel_entries],
             ),
+            self.excel_pad_headers,
         )
 
         ttk.Button(
@@ -187,6 +199,7 @@ class CsvMergerApp(tk.Tk):
         path_var: tk.StringVar,
         overwrite_var: tk.BooleanVar,
         browse_cmd,
+        pad_headers_var,
     ):
         output_frame = ttk.LabelFrame(parent, text="Output CSV File")
         output_frame.pack(fill="x", padx=10, pady=5)
@@ -199,11 +212,20 @@ class CsvMergerApp(tk.Tk):
         )
         ttk.Button(path_row, text="Browse...", command=browse_cmd).pack(side="right")
 
+        options_row = ttk.Frame(output_frame)
+        options_row.pack(anchor="w", padx=8, pady=(0, 8))
+
         ttk.Checkbutton(
-            output_frame,
+            options_row,
             text="Overwrite existing file",
             variable=overwrite_var,
-        ).pack(anchor="w", padx=8, pady=(0, 8))
+        ).pack(side="left", padx=(0, 16))
+        
+        ttk.Checkbutton(
+            options_row,
+            text="Pad header sets",
+            variable=pad_headers_var,
+        ).pack(side="left")
 
     def _choose_output(self, target_var: tk.StringVar, input_paths: list[str]):
         current = Path(target_var.get().strip() or "merged.csv")
@@ -261,7 +283,12 @@ class CsvMergerApp(tk.Tk):
         output = resolve_output_path(raw_output, self.files)
 
         try:
-            csv_merger.merge_csv(self.files, output, force=self.overwrite.get())
+            csv_merger.merge_csv(
+                self.files,
+                output,
+                force=self.overwrite.get(),
+                pad_headers=self.pad_headers.get(),
+            )
             messagebox.showinfo(
                 "Success", f"Merged {len(self.files)} file(s) into:\n{output}"
             )
@@ -411,6 +438,7 @@ class CsvMergerApp(tk.Tk):
                 streams,
                 output=output,
                 force=self.excel_overwrite.get(),
+                pad_headers=self.excel_pad_headers.get(),
             )
             messagebox.showinfo(
                 "Success",
@@ -438,6 +466,11 @@ class CsvMergerApp(tk.Tk):
             "bottom-right cells (default C10 to CT83), and click Extract & Merge.",
         )
 
+    def show_about(self):
+        messagebox.showinfo(
+            f"Teal CSV {self.version_str}",
+            "This app uses the MIT License.\n\nFind the source code and latest version here: https://github.com/rfrench3/teal-csv",
+        )
 
 def last_input_dir(input_paths: list[str]) -> str | None:
     if not input_paths:
